@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fraud Analysis Agent</title>
+  <style>
+    /* ── Design tokens ──────────────────────────────────────────── */
+    :root {
+      --bg:        #0f172a;
+      --surface:   #1e293b;
+      --border:    #334155;
+      --primary:   #6366f1;
+      --primary-h: #818cf8;
+      --danger:    #ef4444;
+      --warn:      #f59e0b;
+      --safe:      #22c55e;
+      --text:      #f1f5f9;
+      --muted:     #94a3b8;
+      --code-bg:   #0d1117;
+      --radius:    10px;
+      --shadow:    0 4px 24px rgba(0,0,0,.4);
+    }
+
+    /* ── Reset ──────────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── Header ─────────────────────────────────────────────────── */
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 18px 32px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    header .logo {
+      width: 38px; height: 38px;
+      background: var(--primary);
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px;
+    }
+    header h1 { font-size: 1.2rem; font-weight: 700; letter-spacing: .3px; }
+    header span {
+      font-size: .78rem; color: var(--muted);
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 2px 10px;
+      margin-left: 4px;
+    }
+    .header-right {
+      margin-left: auto;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .badge {
+      font-size: .72rem; font-weight: 600;
+      padding: 3px 9px; border-radius: 20px;
+      border: 1px solid;
+    }
+    .badge-bq   { color: #4ade80; border-color: #4ade80; }
+    .badge-ai   { color: #818cf8; border-color: #818cf8; }
+
+    /* ── Main layout ─────────────────────────────────────────────── */
+    main {
+      flex: 1;
+      max-width: 900px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 36px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    /* ── Input card ──────────────────────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      box-shadow: var(--shadow);
+    }
+    .card-title {
+      font-size: .78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--muted);
+      margin-bottom: 14px;
+    }
+    textarea {
+      width: 100%;
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-size: .96rem;
+      padding: 14px 16px;
+      resize: vertical;
+      min-height: 88px;
+      outline: none;
+      transition: border-color .2s;
+      font-family: inherit;
+    }
+    textarea:focus { border-color: var(--primary); }
+    textarea::placeholder { color: var(--muted); }
+
+    /* ── Example chips ───────────────────────────────────────────── */
+    .examples {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+    }
+    .chip {
+      font-size: .78rem;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 5px 12px;
+      cursor: pointer;
+      transition: all .15s;
+      background: transparent;
+    }
+    .chip:hover {
+      border-color: var(--primary);
+      color: var(--primary-h);
+      background: rgba(99,102,241,.08);
+    }
+
+    /* ── Submit button ───────────────────────────────────────────── */
+    .btn-row {
+      display: flex;
+      justify-content: flex-end;
+      margin-top: 16px;
+    }
+    button.submit {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 11px 28px;
+      font-size: .92rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex; align-items: center; gap: 8px;
+      transition: background .2s, transform .1s;
+    }
+    button.submit:hover  { background: var(--primary-h); }
+    button.submit:active { transform: scale(.97); }
+    button.submit:disabled { opacity: .5; cursor: not-allowed; }
+
+    /* ── Spinner ─────────────────────────────────────────────────── */
+    .spinner {
+      width: 16px; height: 16px;
+      border: 2px solid rgba(255,255,255,.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin .6s linear infinite;
+      display: none;
+    }
+    button.submit.loading .spinner  { display: block; }
+    button.submit.loading .btn-text { display: none; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Results section ─────────────────────────────────────────── */
+    #results { display: none; flex-direction: column; gap: 20px; }
+    #results.visible { display: flex; }
+
+    /* ── SQL block ───────────────────────────────────────────────── */
+    .sql-block {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      overflow-x: auto;
+    }
+    .sql-block pre {
+      font-family: 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+      font-size: .85rem;
+      color: #93c5fd;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    /* simple SQL keyword colouring done via JS */
+    .kw  { color: #c084fc; font-weight: 600; }
+    .fn  { color: #34d399; }
+    .str { color: #fbbf24; }
+    .num { color: #fb923c; }
+
+    /* ── Data table ──────────────────────────────────────────────── */
+    .table-wrap { overflow-x: auto; border-radius: 8px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: .84rem;
+    }
+    thead th {
+      background: #0d1117;
+      color: var(--muted);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .6px;
+      font-size: .72rem;
+      padding: 10px 14px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+    tbody tr { border-bottom: 1px solid #1e293b; transition: background .1s; }
+    tbody tr:hover { background: rgba(255,255,255,.03); }
+    tbody td { padding: 9px 14px; color: var(--text); vertical-align: top; }
+    .pill {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 20px;
+      font-size: .72rem;
+      font-weight: 700;
+    }
+    .pill-fraud  { background: rgba(239,68,68,.15);  color: #f87171; }
+    .pill-normal { background: rgba(34,197,94,.15);  color: #4ade80; }
+    .pill-high   { background: rgba(239,68,68,.15);  color: #f87171; }
+    .pill-medium { background: rgba(245,158,11,.15); color: #fbbf24; }
+    .pill-low    { background: rgba(34,197,94,.15);  color: #4ade80; }
+
+    /* ── Answer box ──────────────────────────────────────────────── */
+    .answer-text {
+      font-size: .97rem;
+      line-height: 1.7;
+      color: var(--text);
+    }
+    .answer-icon {
+      font-size: 1.5rem;
+      margin-bottom: 10px;
+    }
+
+    /* ── Error card ──────────────────────────────────────────────── */
+    #error-card {
+      background: rgba(239,68,68,.08);
+      border: 1px solid rgba(239,68,68,.4);
+      border-radius: var(--radius);
+      padding: 18px 24px;
+      color: #fca5a5;
+      display: none;
+    }
+    #error-card.visible { display: block; }
+    #error-card strong  { color: #f87171; }
+
+    /* ── Footer ──────────────────────────────────────────────────── */
+    footer {
+      text-align: center;
+      font-size: .75rem;
+      color: var(--muted);
+      padding: 18px;
+      border-top: 1px solid var(--border);
+    }
+
+    /* ── Fade-in animation ───────────────────────────────────────── */
+    .fade-in {
+      animation: fadeIn .35s ease forwards;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(12px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ── Header ───────────────────────────────────────────────────── -->
+  <header>
+    <div class="logo">🔍</div>
+    <div>
+      <h1>Fraud Analysis Agent <span>v1.0</span></h1>
+    </div>
+    <div class="header-right">
+      <span class="badge badge-bq">BigQuery</span>
+      <span class="badge badge-ai">Gemini</span>
+    </div>
+  </header>
+
+  <!-- ── Main ─────────────────────────────────────────────────────── -->
+  <main>
+
+    <!-- Input card -->
+    <div class="card">
+      <p class="card-title">Ask a question</p>
+      <textarea
+        id="question-input"
+        placeholder="e.g. How many fraudulent transactions exist? What is the average amount of high-risk transactions?"
+      ></textarea>
+
+      <!-- Example chips -->
+      <div class="examples" id="examples"></div>
+
+      <div class="btn-row">
+        <button class="submit" id="submit-btn" onclick="submitQuestion()">
+          <span class="spinner" id="spinner"></span>
+          <span class="btn-text">&#9654;&nbsp; Analyze</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Error -->
+    <div id="error-card">
+      <strong>Error</strong>
+      <p id="error-msg" style="margin-top:6px;"></p>
+    </div>
+
+    <!-- Results -->
+    <div id="results">
+
+      <!-- 1. Generated SQL -->
+      <div class="card fade-in">
+        <p class="card-title">&#128196; Generated SQL</p>
+        <div class="sql-block">
+          <pre id="sql-output"></pre>
+        </div>
+      </div>
+
+      <!-- 2. Query results -->
+      <div class="card fade-in" id="table-card">
+        <p class="card-title">&#128202; Query Results</p>
+        <div class="table-wrap" id="table-wrap"></div>
+      </div>
+
+      <!-- 3. Natural language answer -->
+      <div class="card fade-in">
+        <p class="card-title">&#129302; Agent Answer</p>
+        <div class="answer-icon">&#128161;</div>
+        <p class="answer-text" id="answer-output"></p>
+      </div>
+
+    </div>
+
+  </main>
+
+  <footer>
+    Natural Language Fraud Analysis Agent &mdash; Powered by Gemini + BigQuery + FastAPI
+  </footer>
+
+  <!-- ── JavaScript ────────────────────────────────────────────────── -->
+  <script>
+    /* ── Example questions ─────────────────────────────────────── */
+    const EXAMPLES = [
+      "How many fraudulent transactions exist?",
+      "What is the average amount of fraudulent transactions?",
+      "Show me the top 10 highest-risk transactions",
+      "How many customers have high risk transactions?",
+      "What percentage of transactions are fraudulent?",
+      "Show the distribution of risk levels in flagged transactions",
+      "Which customers have the highest average transaction amount?",
+    ];
+
+    /* Render chips */
+    const examplesEl = document.getElementById("examples");
+    EXAMPLES.forEach(q => {
+      const chip = document.createElement("button");
+      chip.className = "chip";
+      chip.textContent = q;
+      chip.onclick = () => {
+        document.getElementById("question-input").value = q;
+      };
+      examplesEl.appendChild(chip);
+    });
+
+    /* ── Submit logic ──────────────────────────────────────────── */
+    async function submitQuestion() {
+      const input  = document.getElementById("question-input");
+      const btn    = document.getElementById("submit-btn");
+      const errEl  = document.getElementById("error-card");
+      const resEl  = document.getElementById("results");
+
+      const question = input.value.trim();
+      if (!question) {
+        input.focus();
+        return;
+      }
+
+      // Loading state
+      btn.classList.add("loading");
+      btn.disabled = true;
+      errEl.classList.remove("visible");
+      resEl.classList.remove("visible");
+
+      try {
+        const resp = await fetch("/ask", {
+          method:  "POST",
+          headers: { "Content-Type": "application/json" },
+          body:    JSON.stringify({ question }),
+        });
+
+        if (!resp.ok) {
+          const err = await resp.json().catch(() => ({ detail: resp.statusText }));
+          throw new Error(err.detail || `HTTP ${resp.status}`);
+        }
+
+        const data = await resp.json();
+        renderResults(data);
+
+      } catch (err) {
+        document.getElementById("error-msg").textContent = err.message;
+        errEl.classList.add("visible");
+      } finally {
+        btn.classList.remove("loading");
+        btn.disabled = false;
+      }
+    }
+
+    /* Allow Enter key (Ctrl+Enter or Cmd+Enter) to submit */
+    document.getElementById("question-input").addEventListener("keydown", e => {
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) submitQuestion();
+    });
+
+    /* ── Render results ────────────────────────────────────────── */
+    function renderResults(data) {
+      // 1. SQL
+      document.getElementById("sql-output").innerHTML = highlightSQL(data.generated_sql || "");
+
+      // 2. Table
+      renderTable(data.query_result || []);
+
+      // 3. Answer
+      document.getElementById("answer-output").textContent = data.answer || "";
+
+      document.getElementById("results").classList.add("visible");
+
+      // Scroll into view smoothly
+      document.getElementById("results").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    /* ── Table renderer ────────────────────────────────────────── */
+    function renderTable(rows) {
+      const wrap = document.getElementById("table-wrap");
+      const card = document.getElementById("table-card");
+
+      if (!rows || rows.length === 0) {
+        wrap.innerHTML = '<p style="color:var(--muted);padding:12px 0">No rows returned.</p>';
+        return;
+      }
+
+      const columns = Object.keys(rows[0]);
+      let html = "<table><thead><tr>";
+      columns.forEach(col => { html += `<th>${escHtml(col)}</th>`; });
+      html += "</tr></thead><tbody>";
+
+      rows.forEach(row => {
+        html += "<tr>";
+        columns.forEach(col => {
+          const val = row[col];
+          html += `<td>${formatCell(col, val)}</td>`;
+        });
+        html += "</tr>";
+      });
+
+      html += "</tbody></table>";
+      wrap.innerHTML = html;
+    }
+
+    /* Format individual table cells with colour pills */
+    function formatCell(col, val) {
+      if (val === null || val === undefined) return '<span style="color:var(--muted)">—</span>';
+
+      const colLower = col.toLowerCase();
+
+      // Class column: 1 = fraud, 0 = normal
+      if (colLower === "class") {
+        if (val === 1 || val === "1")
+          return '<span class="pill pill-fraud">Fraud</span>';
+        return '<span class="pill pill-normal">Normal</span>';
+      }
+
+      // risk_level column
+      if (colLower === "risk_level") {
+        const level = String(val).toLowerCase();
+        if (level === "high")   return '<span class="pill pill-high">High</span>';
+        if (level === "medium") return '<span class="pill pill-medium">Medium</span>';
+        if (level === "low")    return '<span class="pill pill-low">Low</span>';
+      }
+
+      // Amount / money columns
+      if (colLower.includes("amount") || colLower.includes("avg_amount")) {
+        const n = parseFloat(val);
+        if (!isNaN(n)) return `$${n.toFixed(2)}`;
+      }
+
+      // Float numbers: limit decimals
+      if (typeof val === "number" && !Number.isInteger(val)) {
+        return val.toFixed(4);
+      }
+
+      return escHtml(String(val));
+    }
+
+    /* ── Simple SQL syntax highlighter ────────────────────────── */
+    function highlightSQL(sql) {
+      const keywords = [
+        "SELECT","FROM","WHERE","GROUP BY","ORDER BY","LIMIT","HAVING",
+        "JOIN","LEFT JOIN","INNER JOIN","ON","AS","AND","OR","NOT","IN",
+        "COUNT","SUM","AVG","MAX","MIN","DISTINCT","CASE","WHEN","THEN",
+        "ELSE","END","IS NULL","IS NOT NULL","BETWEEN","LIKE","DESC","ASC",
+      ];
+
+      // Escape HTML first
+      let out = escHtml(sql);
+
+      // Strings (single-quoted) → yellow
+      out = out.replace(/'([^']*)'/g, `<span class="str">'$1'</span>`);
+
+      // Numbers → orange
+      out = out.replace(/\b(\d+\.?\d*)\b/g, `<span class="num">$1</span>`);
+
+      // Keywords → purple (match whole words, case-insensitive)
+      keywords.forEach(kw => {
+        const re = new RegExp(`\\b(${kw})\\b`, "gi");
+        out = out.replace(re, `<span class="kw">$1</span>`);
+      });
+
+      return out;
+    }
+
+    function escHtml(str) {
+      return str
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+  </script>
+
+</body>
+</html>
